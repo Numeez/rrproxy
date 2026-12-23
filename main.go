@@ -10,25 +10,28 @@ import (
 
 var backendAddrs = []string{"127.0.0.1:6969", "127.0.0.1:6970", "127.0.0.1:6971"}
 
+const virtualNodes = 100
+
 func main() {
 	listener, err := net.Listen("tcp", "127.0.0.1:7000")
 	if err != nil {
 		log.Fatal(err)
 	}
 	log.Println("Server is running on port: 7000")
+	ring := NewRing(len(backendAddrs), virtualNodes)
 	for {
 		conn, err := listener.Accept()
 		if err != nil {
 			log.Println(err)
 			continue
 		}
-		go handle(conn)
+		go handle(conn, ring)
 
 	}
 
 }
 
-func handle(connection net.Conn) {
+func handle(connection net.Conn, ring Ring) {
 	defer connection.Close()
 	clientConnection := bufio.NewReader(connection)
 	backends := make([]net.Conn, len(backendAddrs))
@@ -53,8 +56,7 @@ func handle(connection net.Conn) {
 		}
 		shard := 0
 		if key, ok := requestKey(request); ok {
-			log.Printf("key=%s", key)
-			shard = shardFor(key, len(backends))
+			shard = ring.Get(key)
 		}
 		_, err = backends[shard].Write(request)
 		if err != nil {
