@@ -4,8 +4,8 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"io"
-	"log"
 )
 
 const maxFrame = 32 << 20
@@ -28,9 +28,6 @@ func readFrame(reader io.Reader) ([]byte, error) {
 	_, err = io.ReadFull(reader, result[4:])
 	if err != nil {
 		return nil, err
-	}
-	if key, ok := requestKey(result); ok {
-		log.Printf("key=%s", key)
 	}
 
 	return result, nil
@@ -75,4 +72,10 @@ func requestKey(frame []byte) ([]byte, bool) {
 		return nil, false
 	}
 	return args[1], true
+}
+
+func shardFor(key []byte, n int) int {
+	h := fnv.New64a()
+	h.Write(key)
+	return int(h.Sum64() % uint64(n))
 }
