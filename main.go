@@ -55,10 +55,24 @@ func handle(connection net.Conn, ring Ring) {
 			}
 			return
 		}
-		if isKeys(request) {
-			if err := scatterKeys(connection, request, backends, readers); err != nil {
-				log.Println(err)
+		cmd := command(request)
+		switch cmd {
+		case "keys", "save":
+			replies, err := scatter(request, backends, readers)
+			if err != nil {
+				writeError(connection, errUnknown, fmt.Errorf("%s failed: %w", cmd, err))
+				if errors.Is(err, errShardUnavailable) {
+					continue
+				}
 				return
+			}
+			if cmd == "keys" {
+				err = responseKeys(connection, replies)
+			} else {
+				err = responseSave(connection, replies)
+			}
+			if err != nil {
+				writeError(connection, errUnknown, err)
 			}
 			continue
 		}
