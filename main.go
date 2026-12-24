@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net"
@@ -40,7 +41,7 @@ func handle(connection net.Conn, ring Ring) {
 		conn, err := net.Dial("tcp", addr)
 		if err != nil {
 			log.Printf("dial %s: %v", addr, err)
-			return
+			continue
 		}
 		defer conn.Close()
 		backends[i] = conn
@@ -54,10 +55,22 @@ func handle(connection net.Conn, ring Ring) {
 			}
 			return
 		}
+		if isKeys(request) {
+			if err := scatterKeys(connection, request, backends, readers); err != nil {
+				log.Println(err)
+				return
+			}
+			continue
+		}
 		shard := 0
 		if key, ok := requestKey(request); ok {
 			shard = ring.Get(key)
 		}
+		if backends[shard] == nil {
+			writeError(connection, errUnknown, fmt.Errorf("shard: %d is not available", shard))
+			continue
+		}
+
 		_, err = backends[shard].Write(request)
 		if err != nil {
 			log.Println(err)
